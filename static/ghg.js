@@ -4,7 +4,6 @@ const TICK_MS = 100
 
 // Repeated flakes are picked more often. (\uFE0E keeps the snowflake from being an emoji)
 const FLAKES = ['·', '·', '·', '•', '•', '●', '❄\uFE0E']
-    , DX = 1 // Characters that every other line is offset by
 
 // From back to front
 //   size: font size and line height, in pixels
@@ -16,6 +15,9 @@ const LAYERS = [
   { size: 10, ticks: 2, chance: 0.05, zIndex: -1 },
   { size: 18, ticks: 2, chance: 0.02, zIndex: 1 },
 ]
+
+const SWAY = 1.5 // How far each layer drifts to either side, relative to its size
+    , SWAY_MS = 3000 // Time to drift from one side to the other
 
 const PILE_COLUMN = 40 // Width between the points on top of the pile, in pixels
     , PILE_GRAIN = 1 // How much each landing flake adds to a column, in pixels
@@ -94,20 +96,43 @@ class Snow {
 
     document.body.append(this.el)
 
+    this.sway()
     this.fall()
   }
 
-  // Add a new row at the top, and drop any that are off the bottom
+  sway() {
+    const x = this.size * SWAY
+
+    // Hang off the edges, so that no gaps show while the layer is moving
+    Object.assign(this.el.style, {
+      left: `-${x}px`,
+      right: `-${x}px`,
+      bottom: `-${this.size}px`,
+    })
+
+    // Bigger flakes take a little longer, so the layers don't move in unison
+    this.el.animate({ translate: [`-${x}px`, `${x}px`] }, {
+      duration: SWAY_MS + this.size * 50,
+      direction: 'alternate',
+      easing: 'ease-in-out',
+      iterations: Infinity,
+    })
+  }
+
+  // Add a new row at the top, drop any that are off the bottom, and glide down a line
   fall() {
-    const numLines = Math.ceil(window.innerHeight / this.size)
+    const numLines = Math.ceil(window.innerHeight / this.size) + 1
 
     this.rows = [randomRow(this.size, this.chance), ...this.rows].slice(0, numLines)
 
-    this.el.textContent = this.rows
-      .map((row, line) => ' '.repeat(line % 2 * DX) + row)
-      .join('\n')
+    this.el.textContent = this.rows.join('\n')
 
     if (this.rows.length === numLines) this.landed = true
+
+    this.el.animate(
+      { transform: [`translateY(-${this.size}px)`, 'none'] },
+      this.ticks * TICK_MS
+    )
   }
 
   tick() {

@@ -16,6 +16,9 @@ const LAYERS = [
   { size: 18, ticks: 2, chance: 0.02, zIndex: 1 },
 ]
 
+const LIGHTS_ACROSS = 12 // Lights along the top and bottom of the sign
+    , LIGHTS_DOWN = 6 // Lights along each side
+
 const SWAY = 1.5 // How far each layer drifts to either side, relative to its size
     , SWAY_MS = 3000 // Time to drift from one side to the other
 
@@ -60,6 +63,31 @@ class Chase {
     this.i = (this.i + 1) % this.frames.length
     this.frames[this.i]?.classList.add('red')
   }
+}
+
+// Go clockwise around the edge of an element, starting from the top left
+function hangLights(el) {
+  const lights = document.createElement('div')
+
+  lights.className = 'lights'
+
+  // Bulbs point away from the sign, and the ones on the corners point diagonally
+  const hang = (left, top, degrees, isCorner) => {
+    const light = document.createElement('div')
+
+    light.className = 'light'
+    light.style.left = `${left * 100}%`
+    light.style.top = `${top * 100}%`
+    light.style.transform = `rotate(${isCorner ? degrees - 45 : degrees}deg)`
+    lights.append(light)
+  }
+
+  for (let i = 0; i < LIGHTS_ACROSS; i++) hang(i / LIGHTS_ACROSS, 0, 0, i === 0)
+  for (let i = 0; i < LIGHTS_DOWN; i++) hang(1, i / LIGHTS_DOWN, 90, i === 0)
+  for (let i = 0; i < LIGHTS_ACROSS; i++) hang(1 - i / LIGHTS_ACROSS, 1, 180, i === 0)
+  for (let i = 0; i < LIGHTS_DOWN; i++) hang(0, 1 - i / LIGHTS_DOWN, 270, i === 0)
+
+  el.append(lights)
 }
 
 function randomFlake() {
@@ -220,6 +248,8 @@ function main() {
       , chase = new Chase(els.flatMap(splitLetters))
       , layers = LAYERS.map(layer => new Snow(layer))
       , pile = new Pile()
+
+  hangLights(document.querySelector('.sign'))
 
   setInterval(() => {
     chase.tick()

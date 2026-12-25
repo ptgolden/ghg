@@ -15,11 +15,65 @@
 				justify-content: center;
 				text-align: center;
 				font-size: 13vw;
+				font-size: min(13vw, 26svh);
 				font-weight: bold;
 				color: white;
 			}
 			.red {
 				color: red;
+			}
+			.sign {
+				position: relative;
+				align-self: center;
+				padding: 0.35em 0.6em;
+			}
+			/* The wire */
+			.lights {
+				position: absolute;
+				inset: 0;
+				outline: 0.03em solid darkgreen;
+				outline-offset: -0.015em;
+			}
+			/* A point on the wire, which the bulb and socket turn around */
+			.light {
+				position: absolute;
+				width: 0;
+				height: 0;
+			}
+			.light::before,
+			.light::after {
+				content: "";
+				position: absolute;
+			}
+			/* The bulb: a circle with one sharp corner, turned to point up */
+			.light::before {
+				left: -0.085em;
+				bottom: 0.06em;
+				width: 0.17em;
+				height: 0.17em;
+				transform: scaleY(1.25) rotate(-45deg);
+				border-radius: 50% 0 50% 50%;
+				box-shadow: 0 0 0.08em currentColor;
+				background: currentColor;
+				animation: blink 0.9s steps(6, jump-none) infinite alternate;
+			}
+			/* The socket */
+			.light::after {
+				left: -0.05em;
+				bottom: -0.02em;
+				width: 0.1em;
+				height: 0.09em;
+				background: darkgreen;
+			}
+			.light:nth-child(4n + 1) { color: #d42a1c; }
+			.light:nth-child(4n + 2) { color: #2a9440; }
+			.light:nth-child(4n + 3) { color: #f7a823; }
+			.light:nth-child(4n + 4) { color: #2f5fc4; }
+			/* Every other light starts out dim */
+			.light:nth-child(even)::before { animation-delay: -0.9s; }
+			@keyframes blink {
+				from { opacity: 1; }
+				to { opacity: 0.2; }
 			}
 			.snow {
 				position: fixed;
@@ -49,8 +103,10 @@
 		</style>
 	</head>
 	<body>
-		<div class="greeting">Merry</div>
-		<div class="greeting">Christmas!</div>
+		<div class="sign">
+			<div class="greeting">Merry</div>
+			<div class="greeting">Christmas!</div>
+		</div>
 		<script src="static/ghg.js"></script>
 	</body>
 </html>

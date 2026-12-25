@@ -19,9 +19,8 @@ const LAYERS = [
 
 const PILE_COLUMN = 40 // Width between the points on top of the pile, in pixels
     , PILE_GRAIN = 1 // How much each landing flake adds to a column, in pixels
-    , PILE_CHANCE = 0.25 // Highest chance of a flake landing on a column every tick
+    , PILE_CHANCE = 0.75 // Highest chance of a flake landing on a column every tick
     , PILE_SLOPE = 15 // Flakes roll downhill if the next column is this much lower
-    , PILE_MAX = 0.15 // Stop at this much of the screen's height
 
 // Wrap each letter of an element in its own span, and return the spans
 function splitLetters(el) {
@@ -183,8 +182,6 @@ class Pile {
   }
 
   tick() {
-    if (Math.max(...this.heights) >= window.innerHeight * PILE_MAX) return
-
     this.chances.forEach((chance, i) => {
       if (Math.random() < chance) this.land(i)
     })

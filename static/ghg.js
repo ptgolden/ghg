@@ -17,6 +17,12 @@ const LAYERS = [
   { size: 18, ticks: 2, chance: 0.02, zIndex: 1 },
 ]
 
+const PILE_COLUMN = 40 // Width between the points on top of the pile, in pixels
+    , PILE_GRAIN = 1 // How much each landing flake adds to a column, in pixels
+    , PILE_CHANCE = 0.25 // Highest chance of a flake landing on a column every tick
+    , PILE_SLOPE = 15 // Flakes roll downhill if the next column is this much lower
+    , PILE_MAX = 0.15 // Stop at this much of the screen's height
+
 // Wrap each letter of an element in its own span, and return the spans
 function splitLetters(el) {
   const letters = Array.from(el.textContent.trim()).map(letter => {
@@ -75,6 +81,7 @@ class Snow {
     this.chance = chance
     this.i = 0
     this.rows = []
+    this.landed = false
 
     this.el = document.createElement('pre')
     this.el.className = 'snow'
@@ -100,6 +107,8 @@ class Snow {
     this.el.textContent = this.rows
       .map((row, line) => ' '.repeat(line % 2 * DX) + row)
       .join('\n')
+
+    if (this.rows.length === numLines) this.landed = true
   }
 
   tick() {
@@ -112,14 +121,90 @@ class Snow {
   }
 }
 
+function svgElement(name, attrs) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', name)
+
+  Object.entries(attrs).forEach(([ key, value ]) => el.setAttribute(key, value))
+
+  return el
+}
+
+class Pile {
+  constructor() {
+    const numColumns = Math.ceil(window.innerWidth / PILE_COLUMN) + 1
+
+    this.heights = Array(numColumns).fill(0)
+
+    // Some columns catch more snow than others, which makes the drifts
+    this.chances = this.heights.map(() => PILE_CHANCE * (0.3 + 0.7 * Math.random()))
+
+    // One unit across is one column (stretched to fit the screen), and one unit
+    // down is one pixel. The svg is 1px tall, and the pile overflows out the top.
+    const svg = svgElement('svg', {
+      class: 'pile',
+      viewBox: `0 0 ${numColumns - 1} 1`,
+      preserveAspectRatio: 'none',
+      'aria-hidden': 'true',
+    })
+
+    this.path = svgElement('path', {})
+
+    svg.append(this.path)
+    document.body.append(svg)
+  }
+
+  land(column) {
+    const { heights } = this
+
+    const lowest = [column - 1, column + 1]
+      .filter(i => i in heights)
+      .reduce((a, b) => heights[b] < heights[a] ? b : a)
+
+    const rolls = heights[column] - heights[lowest] >= PILE_SLOPE
+
+    heights[rolls ? lowest : column] += PILE_GRAIN
+  }
+
+  // Curve from midpoint to midpoint, with the columns as the control points
+  draw() {
+    const ys = this.heights.map(height => 1 - height)
+        , last = ys.length - 1
+
+    const curves = ys.slice(0, -1).map((y, x) =>
+      `Q ${x} ${y} ${x + 0.5} ${(y + ys[x + 1]) / 2}`
+    )
+
+    this.path.setAttribute('d', [
+      `M 0 ${ys[0]}`,
+      ...curves,
+      `L ${last} ${ys[last]}`,
+      `V 1 H 0 Z`,
+    ].join(' '))
+  }
+
+  tick() {
+    if (Math.max(...this.heights) >= window.innerHeight * PILE_MAX) return
+
+    this.chances.forEach((chance, i) => {
+      if (Math.random() < chance) this.land(i)
+    })
+
+    this.draw()
+  }
+}
+
 function main() {
   const els = Array.from(document.querySelectorAll('.greeting'))
       , chase = new Chase(els.flatMap(splitLetters))
       , layers = LAYERS.map(layer => new Snow(layer))
+      , pile = new Pile()
 
   setInterval(() => {
     chase.tick()
     layers.forEach(layer => layer.tick())
+
+    // Wait for the first snow to reach the ground
+    if (layers.some(layer => layer.landed)) pile.tick()
   }, TICK_MS)
 }
 

@@ -6,20 +6,20 @@ const TICK_MS = 100
 const FLAKES = ['·', '·', '·', '•', '•', '●', '❄\uFE0E']
 
 // From back to front
-//   size: font size and line height, in pixels
-//   ticks: ticks between each fall
-//   chance: chance of a flake at each character in a row
+//   size: font size, in pixels
+//   speed: how fast flakes fall, in pixels per second
+//   density: average number of flakes in each size x size square
 //   zIndex: -1 is behind the text, 1 is in front of it
 const LAYERS = [
-  { size: 7, ticks: 3, chance: 0.04, zIndex: -1 },
-  { size: 10, ticks: 2, chance: 0.05, zIndex: -1 },
-  { size: 18, ticks: 2, chance: 0.02, zIndex: 1 },
+  { size: 7, speed: 23, density: 0.067, zIndex: -1 },
+  { size: 10, speed: 50, density: 0.083, zIndex: -1 },
+  { size: 18, speed: 90, density: 0.033, zIndex: 1 },
 ]
 
 const LIGHTS_ACROSS = 12 // Lights along the top and bottom of the sign
     , LIGHTS_DOWN = 6 // Lights along each side
 
-const SWAY = 1.5 // How far each layer drifts to either side, relative to its size
+const SWAY = 1.5 // How far flakes drift to either side, relative to its size
     , SWAY_MS = 3000 // Time to drift from one side to the other
 
 const PILE_COLUMN = 40 // Width between the points on top of the pile, in pixels
@@ -90,86 +90,117 @@ function hangLights(el) {
   el.append(lights)
 }
 
-function randomFlake() {
-  return FLAKES[Math.floor(Math.random() * FLAKES.length)]
+// A random number that's within 40% of n
+function vary(n) {
+  return n * (0.6 + 0.8 * Math.random())
 }
 
-function randomRow(size, chance) {
-  // Characters are a bit wider than half their size, so this fills the screen
-  const length = Math.ceil(window.innerWidth / (size / 2))
+// Draw each kind of flake once, so that they can be stamped out quickly
+function flakeSprites(size, scale) {
+  return FLAKES.map(flake => {
+    const el = document.createElement('canvas')
+        , ctx = el.getContext('2d')
 
-  return Array.from({ length }, () =>
-    Math.random() < chance ? randomFlake() : ' '
-  ).join('')
+    el.width = el.height = Math.ceil(size * 2 * scale)
+
+    ctx.scale(scale, scale)
+    ctx.font = `${size}px monospace`
+    ctx.fillStyle = 'white'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(flake, size, size)
+
+    return el
+  })
 }
 
 class Snow {
-  constructor({ size, ticks, chance, zIndex }) {
+  constructor({ size, speed, density, zIndex }) {
     this.size = size
-    this.ticks = ticks
-    this.chance = chance
-    this.i = 0
-    this.rows = []
+    this.speed = speed
+    this.density = density
+    this.flakes = []
     this.landed = false
 
-    this.el = document.createElement('pre')
+    this.scale = Math.min(window.devicePixelRatio, 2)
+    this.sprites = flakeSprites(size, this.scale)
+
+    this.el = document.createElement('canvas')
     this.el.className = 'snow'
     this.el.setAttribute('aria-hidden', 'true')
 
-    Object.assign(this.el.style, {
-      fontSize: `${size}px`,
-      lineHeight: `${size}px`,
-      zIndex,
-    })
+    this.el.style.zIndex = zIndex
+
+    this.ctx = this.el.getContext('2d')
 
     document.body.append(this.el)
 
-    this.sway()
-    this.fall()
+    this.last = performance.now()
+    this.step = this.step.bind(this)
+    requestAnimationFrame(this.step)
   }
 
-  sway() {
-    const x = this.size * SWAY
+  // Match the screen's size, and have enough flakes to fill it
+  resize() {
+    const { clientWidth: width, clientHeight: height } = this.el
 
-    // Hang off the edges, so that no gaps show while the layer is moving
-    Object.assign(this.el.style, {
-      left: `-${x}px`,
-      right: `-${x}px`,
-      bottom: `-${this.size}px`,
-    })
+    if (width === this.width && height === this.height) return
 
-    // Bigger flakes take a little longer, so the layers don't move in unison
-    this.el.animate({ translate: [`-${x}px`, `${x}px`] }, {
-      duration: SWAY_MS + this.size * 50,
-      direction: 'alternate',
-      easing: 'ease-in-out',
-      iterations: Infinity,
-    })
-  }
+    Object.assign(this, { width, height })
 
-  // Add a new row at the top, drop any that are off the bottom, and glide down a line
-  fall() {
-    const numLines = Math.ceil(window.innerHeight / this.size) + 1
+    this.el.width = width * this.scale
+    this.el.height = height * this.scale
 
-    this.rows = [randomRow(this.size, this.chance), ...this.rows].slice(0, numLines)
+    const numFlakes = Math.round(this.density * width * height / this.size ** 2)
 
-    this.el.textContent = this.rows.join('\n')
-
-    if (this.rows.length === numLines) this.landed = true
-
-    this.el.animate(
-      { transform: [`translateY(-${this.size}px)`, 'none'] },
-      this.ticks * TICK_MS
+    this.flakes = Array.from({ length: numFlakes }, (_, i) =>
+      this.flakes[i] || this.randomFlake()
     )
   }
 
-  tick() {
-    this.i += 1
-
-    if (this.i === this.ticks) {
-      this.i = 0
-      this.fall()
+  // Flakes start somewhere above the screen, so that they arrive a few at a time
+  randomFlake() {
+    return {
+      sprite: this.sprites[Math.floor(Math.random() * this.sprites.length)],
+      x: Math.random(),
+      y: -Math.random() * this.height,
+      speed: vary(this.speed),
+      sway: vary(this.size * SWAY),
+      swayMs: vary(SWAY_MS),
+      phase: Math.random() * 2 * Math.PI,
     }
+  }
+
+  step(now) {
+    // Don't leap ahead after the tab has been in the background
+    const elapsed = Math.min(now - this.last, 100)
+
+    this.last = now
+    this.resize()
+
+    const { ctx, size, scale, width, height } = this
+
+    ctx.setTransform(scale, 0, 0, scale, 0, 0)
+    ctx.clearRect(0, 0, width, height)
+
+    this.flakes.forEach(flake => {
+      flake.y += flake.speed * elapsed / 1000
+
+      if (flake.y > height + size) {
+        flake.x = Math.random()
+        flake.y = -size
+        this.landed = true
+      }
+
+      const x = flake.x * width + flake.sway * Math.sin(flake.phase + now / flake.swayMs * Math.PI)
+
+      // The sprites are twice as big as the flakes, so this centers them
+      if (flake.y > -size) {
+        ctx.drawImage(flake.sprite, x - size, flake.y - size, size * 2, size * 2)
+      }
+    })
+
+    requestAnimationFrame(this.step)
   }
 }
 
@@ -253,7 +284,6 @@ function main() {
 
   setInterval(() => {
     chase.tick()
-    layers.forEach(layer => layer.tick())
 
     // Wait for the first snow to reach the ground
     if (layers.some(layer => layer.landed)) pile.tick()

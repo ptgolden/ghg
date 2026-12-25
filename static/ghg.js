@@ -25,7 +25,7 @@ const SWAY = 1.5 // How far flakes drift to either side, relative to its size
 const PILE_COLUMN = 40 // Width between the points on top of the pile, in pixels
     , PILE_GRAIN = 1 // How much each landing flake adds to a column, in pixels
     , PILE_CHANCE = 0.75 // Highest chance of a flake landing on a column every tick
-    , PILE_SLOPE = 15 // Flakes roll downhill if the next column is this much lower
+    , PILE_SETTLE = 0.07 // How much the pile evens out every tick, from 0 to 1
 
 // Wrap each letter of an element in its own span, and return the spans
 function splitLetters(el) {
@@ -236,16 +236,17 @@ class Pile {
     document.body.append(svg)
   }
 
-  land(column) {
+  // Ease each column toward the average of its neighbors. This smooths out small
+  // lumps right away, but leaves wide hills mostly alone.
+  settle() {
     const { heights } = this
 
-    const lowest = [column - 1, column + 1]
-      .filter(i => i in heights)
-      .reduce((a, b) => heights[b] < heights[a] ? b : a)
+    this.heights = heights.map((height, i) => {
+      const left = heights[i - 1] ?? height
+          , right = heights[i + 1] ?? height
 
-    const rolls = heights[column] - heights[lowest] >= PILE_SLOPE
-
-    heights[rolls ? lowest : column] += PILE_GRAIN
+      return height + PILE_SETTLE * ((left + right) / 2 - height)
+    })
   }
 
   // Curve from midpoint to midpoint, with the columns as the control points
@@ -267,9 +268,10 @@ class Pile {
 
   tick() {
     this.chances.forEach((chance, i) => {
-      if (Math.random() < chance) this.land(i)
+      if (Math.random() < chance) this.heights[i] += PILE_GRAIN
     })
 
+    this.settle()
     this.draw()
   }
 }
